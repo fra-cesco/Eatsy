@@ -1,37 +1,58 @@
 import { and, eq, gt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { pointsLedger } from '../db/schema.js';
-import type { PlatformSettings } from '../domain/settings.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type DbOrTx = Db | Tx;
 
-export async function getBalance(db: DbOrTx, customerId: string): Promise<number> {
+export async function getBalance(db: DbOrTx, customerId: string, restaurantId: string): Promise<number> {
   const [row] = await db
     .select({ total: sql<string>`coalesce(sum(${pointsLedger.delta}), 0)` })
     .from(pointsLedger)
-    .where(eq(pointsLedger.customerId, customerId));
+    .where(and(eq(pointsLedger.customerId, customerId), eq(pointsLedger.restaurantId, restaurantId)));
   return Number(row?.total ?? 0);
 }
 
-// Il livello si basa sui punti guadagnati in totale: spendere punti non fa perdere il livello.
-export async function getLoyaltySummary(db: DbOrTx, customerId: string, settings: PlatformSettings) {
-  const balance = await getBalance(db, customerId);
+interface LoyaltyRules {
+  id: string;
+  loyaltyEnabled: boolean;
+  pointsPerEuro: number;
+  pointsMultiplier: number;
+  pointValueCents: number;
+  redeemStepPoints: number;
+  tierSilverPoints: number;
+  tierGoldPoints: number;
+}
+
+// Saldo e livello del cliente nel programma di UN locale.
+// Il livello si basa sui punti guadagnati in totale lì: spendere punti non fa perdere il livello.
+export async function getLoyaltySummary(db: DbOrTx, customerId: string, r: LoyaltyRules, platformLoyaltyOn: boolean) {
+  const balance = await getBalance(db, customerId, r.id);
   const [row] = await db
     .select({ total: sql<string>`coalesce(sum(${pointsLedger.delta}), 0)` })
     .from(pointsLedger)
-    .where(and(eq(pointsLedger.customerId, customerId), eq(pointsLedger.kind, 'earn'), gt(pointsLedger.delta, 0)));
+    .where(
+      and(
+        eq(pointsLedger.customerId, customerId),
+        eq(pointsLedger.restaurantId, r.id),
+        eq(pointsLedger.kind, 'earn'),
+        gt(pointsLedger.delta, 0),
+      ),
+    );
   const lifetimeEarned = Number(row?.total ?? 0);
-  const { silver, gold } = settings.tiers;
-  const tier = lifetimeEarned >= gold ? 'gold' : lifetimeEarned >= silver ? 'silver' : 'bronze';
-  const nextTierAt = tier === 'bronze' ? silver : tier === 'silver' ? gold : null;
+  const tier = lifetimeEarned >= r.tierGoldPoints ? 'gold' : lifetimeEarned >= r.tierSilverPoints ? 'silver' : 'bronze';
+  const nextTierAt = tier === 'bronze' ? r.tierSilverPoints : tier === 'silver' ? r.tierGoldPoints : null;
   return {
+    enabled: platformLoyaltyOn && r.loyaltyEnabled,
     balance,
     lifetimeEarned,
     tier,
+    nextTierAt,
     pointsToNextTier: nextTierAt === null ? 0 : nextTierAt - lifetimeEarned,
-    redeemStepPoints: settings.redeemStepPoints,
-    pointValueCents: settings.pointValueCents,
+    pointsPerEuro: r.pointsPerEuro,
+    pointsMultiplier: r.pointsMultiplier,
+    redeemStepPoints: r.redeemStepPoints,
+    pointValueCents: r.pointValueCents,
   };
 }
 

@@ -25,57 +25,79 @@ export interface CreateOrderInput {
   deliveryAddress?: string;
 }
 
+type Restaurant = typeof restaurants.$inferSelect;
+
+// Controlla l'ordine e ne calcola il conto, senza scrivere nulla.
+// Usato sia dal preventivo nel carrello sia dalla creazione dell'ordine.
+async function prepareOrder(tx: Db | Tx, customerId: string, input: CreateOrderInput) {
+  const settings = await getSettings(tx as Db);
+  const [restaurant] = await tx.select().from(restaurants).where(eq(restaurants.id, input.restaurantId));
+  if (!restaurant) throw notFound('Ristorante');
+  if (restaurant.status !== 'active' || !restaurant.chargesEnabled || !restaurant.stripeAccountId) {
+    throw new AppError(409, 'restaurant_unavailable', 'Il ristorante non accetta pagamenti al momento');
+  }
+  if (!restaurant.acceptingOrders) throw new AppError(409, 'restaurant_paused', 'Il ristorante è in pausa');
+  const modeOffered = { delivery: restaurant.offersDelivery, pickup: restaurant.offersPickup, table: restaurant.offersTable };
+  if (!settings.features[input.mode] || !modeOffered[input.mode]) {
+    throw new AppError(400, 'mode_unavailable', 'Modalità d\'ordine non disponibile');
+  }
+
+  const [plan] = await tx.select().from(plans).where(eq(plans.id, restaurant.planId));
+  if (!plan) throw notFound('Piano');
+
+  // Unisce righe duplicate dello stesso piatto
+  const qty = new Map<string, number>();
+  for (const it of input.items) qty.set(it.menuItemId, (qty.get(it.menuItemId) ?? 0) + it.quantity);
+  const ids = [...qty.keys()];
+  const found = ids.length
+    ? await tx
+        .select()
+        .from(menuItems)
+        .where(and(inArray(menuItems.id, ids), eq(menuItems.restaurantId, restaurant.id)))
+    : [];
+  if (found.length !== ids.length) throw new AppError(400, 'unknown_item', 'Uno dei piatti non esiste');
+  const soldOut = found.find((m) => !m.available);
+  if (soldOut) throw new AppError(409, 'item_unavailable', `${soldOut.name} è esaurito`);
+
+  const lines = found.map((m) => ({ menuItem: m, quantity: qty.get(m.id)! }));
+  const pointsBalance = await getBalance(tx, customerId, restaurant.id);
+  const price = priceOrder({
+    lines: lines.map((l) => ({ unitPriceCents: l.menuItem.priceCents, quantity: l.quantity })),
+    mode: input.mode,
+    restaurant,
+    commissionBps: plan.commissionBps,
+    settings: {
+      serviceFeeCents: settings.serviceFeeCents,
+      pointValueCents: restaurant.pointValueCents,
+      redeemStepPoints: restaurant.redeemStepPoints,
+      loyaltyEnabled: settings.features.loyalty && restaurant.loyaltyEnabled,
+    },
+    pointsToRedeem: input.pointsToRedeem,
+    pointsBalance,
+  });
+  return { restaurant, lines, price, pointsBalance };
+}
+
+// Preventivo per il carrello: stessi controlli e stessi importi dell'ordine vero.
+export async function quoteOrder(deps: Deps, customerId: string, input: CreateOrderInput) {
+  const { price, pointsBalance } = await prepareOrder(deps.db, customerId, input);
+  const { commissionCents: _c, applicationFeeCents: _a, restaurantNetCents: _n, ...forCustomer } = price;
+  return { ...forCustomer, pointsBalance };
+}
+
 export async function createOrder(deps: Deps, customerId: string, input: CreateOrderInput) {
   const { db, payments } = deps;
-  const settings = await getSettings(db);
 
   const { order, restaurant, email } = await db.transaction(async (tx) => {
     // Blocca la riga del cliente: due ordini in parallelo non possono spendere gli stessi punti.
     const [customer] = await tx.select().from(users).where(eq(users.id, customerId)).for('update');
     if (!customer) throw notFound('Cliente');
-
-    const [restaurant] = await tx.select().from(restaurants).where(eq(restaurants.id, input.restaurantId));
-    if (!restaurant) throw notFound('Ristorante');
-    if (restaurant.status !== 'active' || !restaurant.chargesEnabled || !restaurant.stripeAccountId) {
-      throw new AppError(409, 'restaurant_unavailable', 'Il ristorante non accetta pagamenti al momento');
-    }
-    if (!restaurant.acceptingOrders) throw new AppError(409, 'restaurant_paused', 'Il ristorante è in pausa');
-    const modeOffered = { delivery: restaurant.offersDelivery, pickup: restaurant.offersPickup, table: restaurant.offersTable };
-    if (!settings.features[input.mode] || !modeOffered[input.mode]) {
-      throw new AppError(400, 'mode_unavailable', 'Modalità d\'ordine non disponibile');
-    }
     if (input.mode === 'delivery' && !input.deliveryAddress) {
       throw new AppError(400, 'address_required', 'Serve l\'indirizzo di consegna');
     }
     if (input.mode === 'table' && !input.tableLabel) throw new AppError(400, 'table_required', 'Serve il numero del tavolo');
 
-    const [plan] = await tx.select().from(plans).where(eq(plans.id, restaurant.planId));
-    if (!plan) throw notFound('Piano');
-
-    // Unisce righe duplicate dello stesso piatto
-    const qty = new Map<string, number>();
-    for (const it of input.items) qty.set(it.menuItemId, (qty.get(it.menuItemId) ?? 0) + it.quantity);
-    const ids = [...qty.keys()];
-    const found = ids.length
-      ? await tx
-          .select()
-          .from(menuItems)
-          .where(and(inArray(menuItems.id, ids), eq(menuItems.restaurantId, restaurant.id)))
-      : [];
-    if (found.length !== ids.length) throw new AppError(400, 'unknown_item', 'Uno dei piatti non esiste');
-    const soldOut = found.find((m) => !m.available);
-    if (soldOut) throw new AppError(409, 'item_unavailable', `${soldOut.name} è esaurito`);
-
-    const lines = found.map((m) => ({ menuItem: m, quantity: qty.get(m.id)! }));
-    const price = priceOrder({
-      lines: lines.map((l) => ({ unitPriceCents: l.menuItem.priceCents, quantity: l.quantity })),
-      mode: input.mode,
-      restaurant,
-      commissionBps: plan.commissionBps,
-      settings: { ...settings, loyaltyEnabled: settings.features.loyalty },
-      pointsToRedeem: input.pointsToRedeem,
-      pointsBalance: await getBalance(tx, customerId),
-    });
+    const { restaurant, lines, price } = await prepareOrder(tx, customerId, input);
 
     const [order] = await tx
       .insert(orders)
@@ -107,7 +129,7 @@ export async function createOrder(deps: Deps, customerId: string, input: CreateO
     );
     // I punti si scalano subito; se il pagamento non va a buon fine vengono restituiti.
     await recordRedeem(tx, order);
-    return { order, restaurant, email: customer.email };
+    return { order, restaurant: restaurant as Restaurant, email: customer.email };
   });
 
   let intent: { id: string; clientSecret: string };
@@ -130,6 +152,11 @@ export async function createOrder(deps: Deps, customerId: string, input: CreateO
   }
   await db.update(orders).set({ stripePaymentIntentId: intent.id }).where(eq(orders.id, order.id));
   return { order: { ...order, stripePaymentIntentId: intent.id }, clientSecret: intent.clientSecret };
+}
+
+// Solo modalità demo: simula la conferma di pagamento che in produzione arriva dal webhook Stripe.
+export async function markOrderPaid(db: Db, orderId: string) {
+  return transition(db, orderId, ['awaiting_payment'], 'placed');
 }
 
 // Cambio di stato condizionato: se un'altra richiesta l'ha già cambiato, nessuna sovrascrittura.

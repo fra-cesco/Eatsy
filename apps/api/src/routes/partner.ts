@@ -1,7 +1,7 @@
-import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { menuItems, orders, restaurants, users } from '../db/schema.js';
+import { menuItems, orders, pointsLedger, restaurants, users } from '../db/schema.js';
 import { requireRole } from '../http/auth.js';
 import { AppError, notFound } from '../http/errors.js';
 import { advanceOrder, listOrders, rejectOrder, type Deps } from '../services/orders.js';
@@ -17,17 +17,29 @@ const MenuItemBody = z.object({
 
 const SettingsBody = z
   .object({
+    // Ordini
     acceptingOrders: z.boolean(),
     deliveryFeeCents: z.number().int().min(0).max(2000),
-    pointsPerEuro: z.number().int().min(1).max(10),
-    pointsMultiplier: z.number().int().min(1).max(5),
     offersDelivery: z.boolean(),
     offersPickup: z.boolean(),
     offersTable: z.boolean(),
+    // Marchio dell'app
+    name: z.string().min(1).max(80),
+    tagline: z.string().max(120),
+    brandColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Colore in formato #RRGGBB'),
+    slug: z.string().regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, 'Solo lettere minuscole, numeri e trattini'),
+    // Programma fedeltà
+    loyaltyEnabled: z.boolean(),
+    pointsPerEuro: z.number().int().min(1).max(10),
+    pointsMultiplier: z.number().int().min(1).max(5),
+    pointValueCents: z.number().int().min(1).max(100),
+    redeemStepPoints: z.number().int().min(10).max(5000),
+    tierSilverPoints: z.number().int().min(1),
+    tierGoldPoints: z.number().int().min(1),
   })
   .partial();
 
-export async function partnerRoutes(app: FastifyInstance, deps: Deps, partnerAppUrl: string) {
+export async function partnerRoutes(app: FastifyInstance, deps: Deps, publicUrl: string) {
   const { db, payments } = deps;
 
   // MVP: un ristoratore gestisce un locale. Più sedi = piano Business, da aggiungere.
@@ -49,6 +61,13 @@ export async function partnerRoutes(app: FastifyInstance, deps: Deps, partnerApp
       p.patch('/restaurant', async (req) => {
         const r = await myRestaurant(req);
         const body = SettingsBody.parse(req.body);
+        const silver = body.tierSilverPoints ?? r.tierSilverPoints;
+        const gold = body.tierGoldPoints ?? r.tierGoldPoints;
+        if (gold <= silver) throw new AppError(400, 'invalid_tiers', 'Il livello Gold deve richiedere più punti del Silver');
+        if (body.slug && body.slug !== r.slug) {
+          const [taken] = await db.select({ id: restaurants.id }).from(restaurants).where(eq(restaurants.slug, body.slug));
+          if (taken) throw new AppError(409, 'slug_taken', 'Questo indirizzo è già usato da un altro locale');
+        }
         const [updated] = await db.update(restaurants).set(body).where(eq(restaurants.id, r.id)).returning();
         return updated;
       });
@@ -67,11 +86,17 @@ export async function partnerRoutes(app: FastifyInstance, deps: Deps, partnerApp
             .returning();
           r = updated!;
         }
-        const base = partnerAppUrl;
+        if (payments.mode === 'demo' && !r.chargesEnabled) {
+          // Demo: nessun modulo Stripe, il locale è subito pronto a incassare
+          await db
+            .update(restaurants)
+            .set({ chargesEnabled: true, payoutsEnabled: true, ...(r.status === 'pending' ? { status: 'active' as const } : {}) })
+            .where(eq(restaurants.id, r.id));
+        }
         const url = await payments.createOnboardingLink({
           accountId: r.stripeAccountId!,
-          refreshUrl: `${base}/impostazioni/pagamenti?riprova=1`,
-          returnUrl: `${base}/impostazioni/pagamenti?completato=1`,
+          refreshUrl: `${publicUrl}/partner/pagamenti?riprova=1`,
+          returnUrl: `${publicUrl}/partner/pagamenti?completato=1`,
         });
         return { url };
       });
@@ -99,6 +124,41 @@ export async function partnerRoutes(app: FastifyInstance, deps: Deps, partnerApp
         const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
         const r = await myRestaurant(req);
         return rejectOrder(deps, r.id, id);
+      });
+
+      p.get('/orders/history', async (req) => {
+        const r = await myRestaurant(req);
+        return listOrders(db, { restaurantId: r.id, statuses: ['completed', 'rejected', 'refunded'] });
+      });
+
+      // Clienti iscritti al programma del locale, dal saldo più alto
+      p.get('/loyalty/members', async (req) => {
+        const r = await myRestaurant(req);
+        const balance = sql<string>`sum(${pointsLedger.delta})`;
+        const rows = await db
+          .select({
+            customerId: pointsLedger.customerId,
+            name: users.name,
+            balance,
+            earned: sql<string>`sum(case when ${pointsLedger.kind} = 'earn' then ${pointsLedger.delta} else 0 end)`,
+            orders: sql<string>`count(distinct ${pointsLedger.orderId})`,
+          })
+          .from(pointsLedger)
+          .innerJoin(users, eq(users.id, pointsLedger.customerId))
+          .where(eq(pointsLedger.restaurantId, r.id))
+          .groupBy(pointsLedger.customerId, users.name)
+          .orderBy(desc(balance))
+          .limit(50);
+        return rows.map((m) => {
+          const earned = Number(m.earned);
+          return {
+            customerId: m.customerId,
+            name: m.name,
+            balance: Number(m.balance),
+            orders: Number(m.orders),
+            tier: earned >= r.tierGoldPoints ? 'gold' : earned >= r.tierSilverPoints ? 'silver' : 'bronze',
+          };
+        });
       });
 
       // --- Menu ---

@@ -20,6 +20,7 @@ export async function createTestDb(): Promise<Db> {
 }
 
 export class FakeGateway implements PaymentGateway {
+  readonly mode = 'stripe' as const;
   calls: { method: string; args: unknown }[] = [];
   private n = 0;
   async createConnectedAccount(args: { restaurantId: string }) {
@@ -49,15 +50,18 @@ export class FakeGateway implements PaymentGateway {
   }
 }
 
-export async function createTestApp(db: Db, payments = new FakeGateway()) {
+export async function createTestApp<G extends PaymentGateway = FakeGateway>(db: Db, payments: G = new FakeGateway() as unknown as G, webDist?: string) {
   const app = await buildApp(
     { db, payments },
     {
       NODE_ENV: 'test',
       JWT_SECRET: 'test-secret-abbastanza-lungo',
+      PUBLIC_URL: 'http://eatsy.test',
+      DEMO_LOGIN: true,
+      STRIPE_PUBLISHABLE_KEY: 'pk_test_dummy',
       STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
       STRIPE_CONNECT_WEBHOOK_SECRET: CONNECT_SECRET,
-      PARTNER_APP_URL: 'http://partner.test',
+      WEB_DIST: webDist ?? '/nonexistent',
     },
   );
   return { app, payments };

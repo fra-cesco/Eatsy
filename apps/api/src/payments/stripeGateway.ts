@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import type { PaymentGateway } from './gateway.js';
 
 export class StripeGateway implements PaymentGateway {
+  readonly mode = 'stripe' as const;
   private stripe: Stripe;
 
   constructor(secretKey: string) {

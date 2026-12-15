@@ -62,8 +62,13 @@ export const restaurants = pgTable(
     ownerId: uuid('owner_id')
       .notNull()
       .references(() => users.id),
+    // Indirizzo dell'app del locale: /r/<slug>
+    slug: text('slug').notNull().unique(),
     name: text('name').notNull(),
     city: text('city').notNull(),
+    // Marchio della sua app
+    brandColor: text('brand_color').notNull().default('#C2361C'),
+    tagline: text('tagline').notNull().default(''),
     cuisine: text('cuisine').notNull().default(''),
     planId: text('plan_id')
       .notNull()
@@ -75,9 +80,14 @@ export const restaurants = pgTable(
     offersPickup: boolean('offers_pickup').notNull().default(true),
     offersTable: boolean('offers_table').notNull().default(false),
     deliveryFeeCents: integer('delivery_fee_cents').notNull().default(0),
-    // Regole fedeltà decise dal ristoratore
+    // Programma fedeltà del locale: punti, valore e livelli valgono solo qui
+    loyaltyEnabled: boolean('loyalty_enabled').notNull().default(true),
     pointsPerEuro: integer('points_per_euro').notNull().default(1),
     pointsMultiplier: integer('points_multiplier').notNull().default(1),
+    pointValueCents: integer('point_value_cents').notNull().default(5), // 5 = €0,05 a punto
+    redeemStepPoints: integer('redeem_step_points').notNull().default(100),
+    tierSilverPoints: integer('tier_silver_points').notNull().default(200),
+    tierGoldPoints: integer('tier_gold_points').notNull().default(500),
     // Stripe Connect
     stripeAccountId: text('stripe_account_id').unique(),
     chargesEnabled: boolean('charges_enabled').notNull().default(false),
@@ -153,7 +163,7 @@ export const orderItems = pgTable('order_items', {
   quantity: integer('quantity').notNull(),
 });
 
-// Registro punti a sola aggiunta: il saldo è la somma dei delta.
+// Registro punti a sola aggiunta: il saldo di un cliente in un locale è la somma dei delta.
 export const pointsLedger = pgTable(
   'points_ledger',
   {
@@ -161,7 +171,10 @@ export const pointsLedger = pgTable(
     customerId: uuid('customer_id')
       .notNull()
       .references(() => users.id),
-    restaurantId: uuid('restaurant_id').references(() => restaurants.id),
+    // Ogni movimento appartiene al programma di un solo locale
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id),
     orderId: uuid('order_id').references(() => orders.id),
     kind: pointsKind('kind').notNull(),
     delta: integer('delta').notNull(),
@@ -169,7 +182,7 @@ export const pointsLedger = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    index('points_customer_idx').on(t.customerId),
+    index('points_customer_restaurant_idx').on(t.customerId, t.restaurantId),
     // Un solo accredito / riscatto / storno per ordine: rende sicuri i retry
     uniqueIndex('points_order_kind_uq')
       .on(t.orderId, t.kind)

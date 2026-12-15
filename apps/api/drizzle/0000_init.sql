@@ -67,7 +67,7 @@ CREATE TABLE "platform_settings" (
 CREATE TABLE "points_ledger" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"customer_id" uuid NOT NULL,
-	"restaurant_id" uuid,
+	"restaurant_id" uuid NOT NULL,
 	"order_id" uuid,
 	"kind" "points_kind" NOT NULL,
 	"delta" integer NOT NULL,
@@ -78,8 +78,11 @@ CREATE TABLE "points_ledger" (
 CREATE TABLE "restaurants" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"owner_id" uuid NOT NULL,
+	"slug" text NOT NULL,
 	"name" text NOT NULL,
 	"city" text NOT NULL,
+	"brand_color" text DEFAULT '#C2361C' NOT NULL,
+	"tagline" text DEFAULT '' NOT NULL,
 	"cuisine" text DEFAULT '' NOT NULL,
 	"plan_id" text NOT NULL,
 	"status" "restaurant_status" DEFAULT 'pending' NOT NULL,
@@ -88,13 +91,19 @@ CREATE TABLE "restaurants" (
 	"offers_pickup" boolean DEFAULT true NOT NULL,
 	"offers_table" boolean DEFAULT false NOT NULL,
 	"delivery_fee_cents" integer DEFAULT 0 NOT NULL,
+	"loyalty_enabled" boolean DEFAULT true NOT NULL,
 	"points_per_euro" integer DEFAULT 1 NOT NULL,
 	"points_multiplier" integer DEFAULT 1 NOT NULL,
+	"point_value_cents" integer DEFAULT 5 NOT NULL,
+	"redeem_step_points" integer DEFAULT 100 NOT NULL,
+	"tier_silver_points" integer DEFAULT 200 NOT NULL,
+	"tier_gold_points" integer DEFAULT 500 NOT NULL,
 	"stripe_account_id" text,
 	"charges_enabled" boolean DEFAULT false NOT NULL,
 	"payouts_enabled" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "restaurants_slug_unique" UNIQUE("slug"),
 	CONSTRAINT "restaurants_stripe_account_id_unique" UNIQUE("stripe_account_id")
 );
 --> statement-breakpoint
@@ -127,6 +136,6 @@ ALTER TABLE "restaurants" ADD CONSTRAINT "restaurants_plan_id_plans_id_fk" FOREI
 CREATE INDEX "menu_items_restaurant_idx" ON "menu_items" USING btree ("restaurant_id");--> statement-breakpoint
 CREATE INDEX "orders_restaurant_status_idx" ON "orders" USING btree ("restaurant_id","status");--> statement-breakpoint
 CREATE INDEX "orders_customer_idx" ON "orders" USING btree ("customer_id");--> statement-breakpoint
-CREATE INDEX "points_customer_idx" ON "points_ledger" USING btree ("customer_id");--> statement-breakpoint
+CREATE INDEX "points_customer_restaurant_idx" ON "points_ledger" USING btree ("customer_id","restaurant_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "points_order_kind_uq" ON "points_ledger" USING btree ("order_id","kind") WHERE "points_ledger"."order_id" is not null;--> statement-breakpoint
 CREATE INDEX "restaurants_owner_idx" ON "restaurants" USING btree ("owner_id");

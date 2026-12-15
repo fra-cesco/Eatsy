@@ -56,7 +56,7 @@ export async function adminRoutes(app: FastifyInstance, deps: Deps) {
       a.patch('/restaurants/:id', async (req) => {
         const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
         const body = z
-          .object({ status: z.enum(['pending', 'active', 'suspended']), planId: z.string() })
+          .object({ status: z.enum(['pending', 'active', 'suspended']), planId: z.enum(['starter', 'pro', 'business']) })
           .partial()
           .parse(req.body);
         const [r] = await db.update(restaurants).set(body).where(eq(restaurants.id, id)).returning();

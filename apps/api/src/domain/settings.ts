@@ -3,19 +3,15 @@ import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import { platformSettings } from '../db/schema.js';
 
+// Impostazioni dell'intera piattaforma. Le regole fedeltà stanno su ogni ristorante.
 export const PlatformSettingsSchema = z.object({
   // Costi di servizio aggiunti agli ordini in consegna, trattenuti dalla piattaforma
   serviceFeeCents: z.number().int().min(0).max(500),
-  // Valore di 1 punto quando lo si riscatta (5 = €0,05)
-  pointValueCents: z.number().int().min(1).max(100),
-  // I punti si riscattano a blocchi (100 pt = €5)
-  redeemStepPoints: z.number().int().min(1),
-  tiers: z.object({ silver: z.number().int().min(0), gold: z.number().int().min(0) }),
   features: z.object({
     delivery: z.boolean(),
     pickup: z.boolean(),
     table: z.boolean(),
-    loyalty: z.boolean(),
+    loyalty: z.boolean(), // interruttore generale: spegne i programmi punti di tutti i locali
   }),
 });
 
@@ -23,9 +19,6 @@ export type PlatformSettings = z.infer<typeof PlatformSettingsSchema>;
 
 export const DEFAULT_SETTINGS: PlatformSettings = {
   serviceFeeCents: 50,
-  pointValueCents: 5,
-  redeemStepPoints: 100,
-  tiers: { silver: 200, gold: 500 },
   features: { delivery: true, pickup: true, table: true, loyalty: true },
 };
 

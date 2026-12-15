@@ -1,5 +1,5 @@
 {
-  "id": "1681348f-70d4-4a73-afe1-6aa687fe5a50",
+  "id": "30d75d42-b624-4fb0-bf4a-270232c64965",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -508,7 +508,7 @@
           "name": "restaurant_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "order_id": {
           "name": "order_id",
@@ -544,11 +544,17 @@
         }
       },
       "indexes": {
-        "points_customer_idx": {
-          "name": "points_customer_idx",
+        "points_customer_restaurant_idx": {
+          "name": "points_customer_restaurant_idx",
           "columns": [
             {
               "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "restaurant_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -646,6 +652,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "name": {
           "name": "name",
           "type": "text",
@@ -657,6 +669,20 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "brand_color": {
+          "name": "brand_color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'#C2361C'"
+        },
+        "tagline": {
+          "name": "tagline",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
         },
         "cuisine": {
           "name": "cuisine",
@@ -714,6 +740,13 @@
           "notNull": true,
           "default": 0
         },
+        "loyalty_enabled": {
+          "name": "loyalty_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
         "points_per_euro": {
           "name": "points_per_euro",
           "type": "integer",
@@ -727,6 +760,34 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "point_value_cents": {
+          "name": "point_value_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 5
+        },
+        "redeem_step_points": {
+          "name": "redeem_step_points",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 100
+        },
+        "tier_silver_points": {
+          "name": "tier_silver_points",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 200
+        },
+        "tier_gold_points": {
+          "name": "tier_gold_points",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 500
         },
         "stripe_account_id": {
           "name": "stripe_account_id",
@@ -810,6 +871,13 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
+        "restaurants_slug_unique": {
+          "name": "restaurants_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        },
         "restaurants_stripe_account_id_unique": {
           "name": "restaurants_stripe_account_id_unique",
           "nullsNotDistinct": false,
