@@ -3,9 +3,9 @@ services:
   db:
     image: postgres:16
     environment:
-      POSTGRES_USER: piatto
-      POSTGRES_PASSWORD: piatto
-      POSTGRES_DB: piatto
+      POSTGRES_USER: eatsy
+      POSTGRES_PASSWORD: eatsy
+      POSTGRES_DB: eatsy
     ports:
       - "5432:5432"
     volumes:

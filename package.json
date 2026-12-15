@@ -1,10 +1,10 @@
 {
-  "name": "piatto",
+  "name": "eatsy",
   "private": true,
   "workspaces": ["apps/*"],
   "scripts": {
-    "dev": "npm run dev -w @piatto/api",
-    "test": "npm test -w @piatto/api",
-    "typecheck": "npm run typecheck -w @piatto/api"
+    "dev": "npm run dev -w @eatsy/api",
+    "test": "npm test -w @eatsy/api",
+    "typecheck": "npm run typecheck -w @eatsy/api"
   }
 }

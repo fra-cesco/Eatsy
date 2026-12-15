@@ -14,17 +14,17 @@ export async function seedDemo(db: Db) {
 
   const [admin] = await db
     .insert(users)
-    .values({ email: 'admin@piatto.test', name: 'Proprietario', role: 'admin' })
+    .values({ email: 'admin@eatsy.test', name: 'Proprietario', role: 'admin' })
     .onConflictDoNothing()
     .returning();
   const [partner] = await db
     .insert(users)
-    .values({ email: 'nino@piatto.test', name: 'Nino', role: 'partner' })
+    .values({ email: 'nino@eatsy.test', name: 'Nino', role: 'partner' })
     .onConflictDoNothing()
     .returning();
   const [customer] = await db
     .insert(users)
-    .values({ email: 'sara@piatto.test', name: 'Sara L.', role: 'customer' })
+    .values({ email: 'sara@eatsy.test', name: 'Sara L.', role: 'customer' })
     .onConflictDoNothing()
     .returning();
   if (!admin || !partner || !customer) return null; // già popolato

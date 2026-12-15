@@ -17,7 +17,7 @@ async function login(email: string) {
 }
 
 async function onboardRestaurant() {
-  const partner = await login('nino@piatto.test');
+  const partner = await login('nino@eatsy.test');
   const res = await app.inject({ method: 'POST', url: '/partner/stripe/onboarding', headers: partner });
   expect(res.statusCode).toBe(200);
   const [r] = await db.select().from(restaurants).where(eq(restaurants.id, demo.restaurant.id));
@@ -29,7 +29,7 @@ async function onboardRestaurant() {
 }
 
 async function placeOrder(pointsToRedeem = 0) {
-  const customer = await login('sara@piatto.test');
+  const customer = await login('sara@eatsy.test');
   const margherita = demo.items.find((i) => i.name === 'Margherita')!;
   const carbonara = demo.items.find((i) => i.name === 'Carbonara')!;
   const res = await app.inject({
@@ -153,14 +153,14 @@ describe('ordine completo', () => {
 
 describe('ruoli', () => {
   it('il cliente non entra nel pannello ristoratore né nella console admin', async () => {
-    const customer = await login('sara@piatto.test');
+    const customer = await login('sara@eatsy.test');
     expect((await app.inject({ method: 'GET', url: '/partner/orders/live', headers: customer })).statusCode).toBe(403);
     expect((await app.inject({ method: 'GET', url: '/admin/overview', headers: customer })).statusCode).toBe(403);
     expect((await app.inject({ method: 'GET', url: '/admin/overview' })).statusCode).toBe(401);
   });
 
   it('l\'admin cambia commissioni e funzioni dell\'app', async () => {
-    const admin = await login('admin@piatto.test');
+    const admin = await login('admin@eatsy.test');
     const plan = await app.inject({ method: 'PATCH', url: '/admin/plans/pro', headers: admin, payload: { commissionBps: 450 } });
     expect(plan.json().commissionBps).toBe(450);
     const s = await app.inject({ method: 'PATCH', url: '/admin/settings', headers: admin, payload: { features: { table: false } } });

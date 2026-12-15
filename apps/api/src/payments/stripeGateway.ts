@@ -6,7 +6,7 @@ export class StripeGateway implements PaymentGateway {
 
   constructor(secretKey: string) {
     // Senza apiVersion la libreria usa la versione API con cui è stata rilasciata (vedi package.json).
-    this.stripe = new Stripe(secretKey, { maxNetworkRetries: 2, appInfo: { name: 'piatto-api' } });
+    this.stripe = new Stripe(secretKey, { maxNetworkRetries: 2, appInfo: { name: 'eatsy-api' } });
   }
 
   async createConnectedAccount(input: { email: string; restaurantName: string; restaurantId: string }) {

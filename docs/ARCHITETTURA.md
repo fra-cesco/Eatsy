@@ -1,4 +1,4 @@
-# Piatto — architettura tecnica
+# Eatsy — architettura tecnica
 
 Questo documento descrive la base tecnica dietro il prototipo (app cliente, pannello ristoratore, console admin).
 
@@ -9,7 +9,7 @@ Questo documento descrive la base tecnica dietro il prototipo (app cliente, pann
               │                               │                              │
               └───────────────┬───────────────┴──────────────┬───────────────┘
                               ▼                              ▼
-                     API Piatto (Node + Fastify)  ◄──── webhook ────  Stripe
+                     API Eatsy  (Node + Fastify)  ◄──── webhook ────  Stripe
                               │                                         ▲
                               ▼                                         │
                          PostgreSQL                 account Connect di ogni ristorante

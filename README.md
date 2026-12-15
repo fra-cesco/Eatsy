@@ -1,4 +1,4 @@
-# Piatto — backend
+# Eatsy — backend
 
 Backend per ordini online, programma fedeltà a punti e pagamenti con **Stripe Connect** per ristoranti.
 Le scelte tecniche e il flusso dei soldi sono spiegati in [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md).
@@ -34,9 +34,9 @@ Utenti demo (accesso con `POST /auth/dev-login`, disponibile solo fuori produzio
 
 | Email | Ruolo |
 |---|---|
-| `admin@piatto.test` | admin (console proprietario) |
-| `nino@piatto.test` | partner (Trattoria Da Nino) |
-| `sara@piatto.test` | cliente, 340 punti |
+| `admin@eatsy.test` | admin (console proprietario) |
+| `nino@eatsy.test` | partner (Trattoria Da Nino) |
+| `sara@eatsy.test` | cliente, 340 punti |
 
 ## Configurare Stripe Connect (modalità test)
 
@@ -50,7 +50,7 @@ Utenti demo (accesso con `POST /auth/dev-login`, disponibile solo fuori produzio
      --events account.updated
    ```
    Ogni comando stampa un `whsec_…`: il primo va in `STRIPE_WEBHOOK_SECRET`, il secondo in `STRIPE_CONNECT_WEBHOOK_SECRET`.
-4. Accedi come `nino@piatto.test` e chiama `POST /partner/stripe/onboarding`, poi apri il link restituito. In modalità test Stripe accetta dati di prova. Quando l'onboarding è completo arriva `account.updated` e il ristorante diventa `active`.
+4. Accedi come `nino@eatsy.test` e chiama `POST /partner/stripe/onboarding`, poi apri il link restituito. In modalità test Stripe accetta dati di prova. Quando l'onboarding è completo arriva `account.updated` e il ristorante diventa `active`.
 5. Accedi come cliente e crea un ordine con `POST /orders`. Ricevi un `clientSecret` da usare nel Payment Element di Stripe nel frontend, con la carta di test `4242 4242 4242 4242`.
 
 In produzione registra i due endpoint webhook nella dashboard Stripe, uno per gli eventi del tuo account e uno per gli account connessi, con gli stessi eventi.
